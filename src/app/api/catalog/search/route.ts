@@ -14,12 +14,17 @@ export async function GET(request: Request) {
       return NextResponse.json({ sets: [], cards: [], products: [] });
     }
 
-    const [series, activeCards, products, settings] = await Promise.all([
-      getSeriesWithSetsAndCounts(),
-      getActiveListingsWithCards(),
-      getProducts({ onlyActive: true }),
-      getStoreSettings(),
-    ]);
+    const [seriesEn, seriesJa, seriesCn, activeCards, products, settings] =
+      await Promise.all([
+        getSeriesWithSetsAndCounts("en"),
+        getSeriesWithSetsAndCounts("ja").catch(() => []),
+        getSeriesWithSetsAndCounts("zh-cn").catch(() => []),
+        getActiveListingsWithCards(),
+        getProducts({ onlyActive: true }),
+        getStoreSettings(),
+      ]);
+
+    const series = [...seriesEn, ...seriesJa, ...seriesCn];
 
     const matchingSets = series
       .flatMap((s) => s.sets)

@@ -83,7 +83,16 @@ export function SetDetailClient({
         <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
           <div>
             <div className="flex items-center gap-2 text-xs text-slate-400">
-              <Link href="/expansiones" className="hover:text-crimson-400">
+              <Link
+                href={
+                  set.id.startsWith("ja__")
+                    ? "/expansiones?lang=ja"
+                    : set.id.startsWith("cn__")
+                      ? "/expansiones?lang=zh-cn"
+                      : "/expansiones"
+                }
+                className="hover:text-crimson-400"
+              >
                 Expansiones
               </Link>
               <span>/</span>
@@ -103,8 +112,18 @@ export function SetDetailClient({
             </div>
             <div className="mt-3 flex flex-wrap gap-2 text-xs">
               <span className="rounded-full bg-white/5 px-3 py-1 text-slate-300">
-                Código: {set.id.toUpperCase()}
+                Código: {set.id.replace(/^(ja__|cn__)/, "").toUpperCase()}
               </span>
+              {set.id.startsWith("ja__") && (
+                <span className="rounded-full bg-amber-500/15 px-3 py-1 font-bold text-amber-300 ring-1 ring-amber-500/30">
+                  Japonés (JP)
+                </span>
+              )}
+              {set.id.startsWith("cn__") && (
+                <span className="rounded-full bg-crimson-500/15 px-3 py-1 font-bold text-crimson-300 ring-1 ring-crimson-500/30">
+                  Chino (CN)
+                </span>
+              )}
               <span className="rounded-full bg-white/5 px-3 py-1 text-slate-300">
                 Total en set: {cardsWithListings.length} cartas
               </span>
@@ -173,6 +192,7 @@ export function SetDetailClient({
             <option value="EN">Inglés (EN)</option>
             <option value="ES">Español (ES)</option>
             <option value="JP">Japonés (JP)</option>
+            <option value="CN">Chino (CN)</option>
           </select>
 
           <select

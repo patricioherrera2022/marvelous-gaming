@@ -1,6 +1,51 @@
-import type { TcgCard, TcgSeriesWithSets, TcgSet } from "@/types";
+import type {
+  CardLanguage,
+  CatalogLanguage,
+  TcgCard,
+  TcgSeriesWithSets,
+  TcgSet,
+} from "@/types";
 
-const TCGDEX_BASE = "https://api.tcgdex.net/v2/en";
+const TCGDEX_API_ROOT = "https://api.tcgdex.net/v2";
+
+export const SUPPORTED_CATALOG_LANGS: CatalogLanguage[] = ["en", "ja", "zh-cn"];
+
+export function normalizeCatalogLang(input?: string | null): CatalogLanguage {
+  const val = (input || "").trim().toLowerCase();
+  if (val === "ja" || val === "jp") return "ja";
+  if (val === "zh-cn" || val === "cn" || val === "zh") return "zh-cn";
+  return "en";
+}
+
+export function toCatalogId(lang: CatalogLanguage, rawId: string): string {
+  if (lang === "ja") return rawId.startsWith("ja__") ? rawId : `ja__${rawId}`;
+  if (lang === "zh-cn")
+    return rawId.startsWith("cn__") ? rawId : `cn__${rawId}`;
+  return rawId;
+}
+
+export function parseCatalogId(id: string): {
+  lang: CatalogLanguage;
+  rawId: string;
+} {
+  if (id.startsWith("ja__")) {
+    return { lang: "ja", rawId: id.slice(4) };
+  }
+  if (id.startsWith("cn__")) {
+    return { lang: "zh-cn", rawId: id.slice(4) };
+  }
+  return { lang: "en", rawId: id };
+}
+
+export function catalogLangToCardLanguage(lang: CatalogLanguage): CardLanguage {
+  if (lang === "ja") return "JP";
+  if (lang === "zh-cn") return "CN";
+  return "EN";
+}
+
+export function displaySetCode(setId: string): string {
+  return parseCatalogId(setId).rawId;
+}
 
 export const SERIES_ORDER = [
   "me",
@@ -25,6 +70,32 @@ export const SERIES_ORDER = [
   "misc",
   "tcgp",
 ];
+
+const SERIES_ORDER_JA = [
+  "M",
+  "SV",
+  "S",
+  "SM",
+  "XYb",
+  "XY",
+  "BW",
+  "L",
+  "PCG",
+  "ADV",
+  "e",
+  "web",
+  "VS",
+  "neo",
+  "PMCG",
+];
+
+const SERIES_ORDER_CN = ["SV", "S", "SM"];
+
+function getSeriesOrderForLang(lang: CatalogLanguage): string[] {
+  if (lang === "ja") return SERIES_ORDER_JA;
+  if (lang === "zh-cn") return SERIES_ORDER_CN;
+  return SERIES_ORDER;
+}
 
 export function formatSetLogo(logo?: string | null): string | null {
   if (!logo) return null;
@@ -105,47 +176,61 @@ interface RawCardDetail {
   };
 }
 
-let cachedSeries: { data: TcgSeriesWithSets[]; expiresAt: number } | null = null;
+const cachedSeriesByLang = new Map<
+  CatalogLanguage,
+  { data: TcgSeriesWithSets[]; expiresAt: number }
+>();
+
 const setCache = new Map<
   string,
   { set: TcgSet; cards: TcgCard[]; expiresAt: number }
 >();
 
 export function clearTcgdexMemoryCache() {
-  cachedSeries = null;
+  cachedSeriesByLang.clear();
   setCache.clear();
 }
 
-async function fetchTcgdex<T>(endpoint: string): Promise<T> {
-  const res = await fetch(`${TCGDEX_BASE}${endpoint}`, {
+async function fetchTcgdex<T>(
+  endpoint: string,
+  lang: CatalogLanguage = "en"
+): Promise<T> {
+  const res = await fetch(`${TCGDEX_API_ROOT}/${lang}${endpoint}`, {
     next: { revalidate: 3600 },
   });
   if (!res.ok) {
-    throw new Error(`TCGdex error ${res.status} on ${endpoint}`);
+    throw new Error(`TCGdex (${lang}) error ${res.status} on ${endpoint}`);
   }
   return res.json() as Promise<T>;
 }
 
-export async function getAllSeriesWithSets(): Promise<TcgSeriesWithSets[]> {
-  if (cachedSeries && cachedSeries.expiresAt > Date.now()) {
-    return cachedSeries.data;
+export async function getAllSeriesWithSets(
+  lang: CatalogLanguage = "en"
+): Promise<TcgSeriesWithSets[]> {
+  const cached = cachedSeriesByLang.get(lang);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
   }
 
-  const seriesList = await fetchTcgdex<RawSerieBrief[]>("/series");
+  const seriesList = await fetchTcgdex<RawSerieBrief[]>("/series", lang);
   const details = await Promise.all(
     seriesList.map((s) =>
-      fetchTcgdex<RawSerieDetail>(`/series/${encodeURIComponent(s.id)}`).catch(
-        () => ({ ...s, sets: [] }) as RawSerieDetail
-      )
+      fetchTcgdex<RawSerieDetail>(
+        `/series/${encodeURIComponent(s.id)}`,
+        lang
+      ).catch(() => ({ ...s, sets: [] }) as RawSerieDetail)
     )
   );
 
+  const orderList = getSeriesOrderForLang(lang);
+
   const normalized: TcgSeriesWithSets[] = details.map((serie) => {
-    const orderIdx = SERIES_ORDER.indexOf(serie.id);
+    const orderIdx = orderList.indexOf(serie.id);
+    const catalogSeriesId = toCatalogId(lang, serie.id);
     const sets: TcgSet[] = (serie.sets || [])
       .map((st) => ({
-        id: st.id,
-        series_id: serie.id,
+        id: toCatalogId(lang, st.id),
+        series_id: catalogSeriesId,
         series_name: serie.name,
         name: st.name,
         logo_url: formatSetLogo(st.logo),
@@ -153,42 +238,49 @@ export async function getAllSeriesWithSets(): Promise<TcgSeriesWithSets[]> {
         release_date: null,
         official_count: st.cardCount?.official ?? 0,
         total_count: st.cardCount?.total ?? 0,
+        catalog_lang: lang,
       }))
       .reverse();
 
     return {
-      id: serie.id,
+      id: catalogSeriesId,
       name: serie.name,
       logo_url: formatSetLogo(serie.logo),
       sort_order: orderIdx === -1 ? 999 : orderIdx,
+      catalog_lang: lang,
       sets,
     };
   });
 
   normalized.sort((a, b) => a.sort_order - b.sort_order);
 
-  cachedSeries = {
+  cachedSeriesByLang.set(lang, {
     data: normalized,
     expiresAt: Date.now() + 1000 * 60 * 30,
-  };
+  });
   return normalized;
 }
 
 export async function getSetWithCards(
   setId: string
 ): Promise<{ set: TcgSet; cards: TcgCard[] } | null> {
-  const existing = setCache.get(setId);
+  const { lang, rawId } = parseCatalogId(setId);
+  const canonicalSetId = toCatalogId(lang, rawId);
+
+  const existing = setCache.get(canonicalSetId);
   if (existing && existing.expiresAt > Date.now()) {
     return { set: existing.set, cards: existing.cards };
   }
 
   try {
     const raw = await fetchTcgdex<RawSetDetail>(
-      `/sets/${encodeURIComponent(setId)}`
+      `/sets/${encodeURIComponent(rawId)}`,
+      lang
     );
+    const catalogSeriesId = toCatalogId(lang, raw.serie?.id || "misc");
     const set: TcgSet = {
-      id: raw.id,
-      series_id: raw.serie?.id || "misc",
+      id: toCatalogId(lang, raw.id),
+      series_id: catalogSeriesId,
       series_name: raw.serie?.name || "Expansión",
       name: raw.name,
       logo_url: formatSetLogo(raw.logo),
@@ -196,20 +288,22 @@ export async function getSetWithCards(
       release_date: raw.releaseDate || null,
       official_count: raw.cardCount?.official ?? 0,
       total_count: raw.cardCount?.total ?? 0,
+      catalog_lang: lang,
     };
 
     const cards: TcgCard[] = (raw.cards || []).map((c) => ({
-      id: c.id,
-      set_id: raw.id,
+      id: toCatalogId(lang, c.id),
+      set_id: set.id,
       set_name: raw.name,
       set_symbol_url: set.symbol_url,
       set_logo_url: set.logo_url,
       local_id: String(c.localId || ""),
       name: c.name,
       image_base: c.image || null,
+      catalog_lang: lang,
     }));
 
-    setCache.set(setId, {
+    setCache.set(canonicalSetId, {
       set,
       cards,
       expiresAt: Date.now() + 1000 * 60 * 30,
@@ -221,13 +315,16 @@ export async function getSetWithCards(
 }
 
 export async function getCardDetail(cardId: string): Promise<TcgCard | null> {
+  const { lang, rawId } = parseCatalogId(cardId);
   try {
     const raw = await fetchTcgdex<RawCardDetail>(
-      `/cards/${encodeURIComponent(cardId)}`
+      `/cards/${encodeURIComponent(rawId)}`,
+      lang
     );
+    const rawSetId = raw.set?.id || rawId.split("-")[0] || "";
     return {
-      id: raw.id,
-      set_id: raw.set?.id || cardId.split("-")[0] || "",
+      id: toCatalogId(lang, raw.id),
+      set_id: toCatalogId(lang, rawSetId),
       set_name: raw.set?.name || "",
       set_logo_url: formatSetLogo(raw.set?.logo),
       set_symbol_url: formatSetSymbol(raw.set?.symbol),
@@ -240,6 +337,7 @@ export async function getCardDetail(cardId: string): Promise<TcgCard | null> {
       types: Array.isArray(raw.types) ? raw.types : [],
       illustrator: raw.illustrator || null,
       variants: raw.variants || {},
+      catalog_lang: lang,
     };
   } catch {
     return null;
@@ -248,23 +346,25 @@ export async function getCardDetail(cardId: string): Promise<TcgCard | null> {
 
 export async function searchCardsFromApi(
   query: string,
-  limit = 60
+  limit = 60,
+  lang: CatalogLanguage = "en"
 ): Promise<TcgCard[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
   try {
     const raw = await fetchTcgdex<
       Array<{ id: string; localId: string; name: string; image?: string }>
-    >(`/cards?name=${encodeURIComponent(trimmed)}`);
+    >(`/cards?name=${encodeURIComponent(trimmed)}`, lang);
 
     return (raw || []).slice(0, limit).map((c) => {
-      const setId = c.id.includes("-") ? c.id.split("-")[0] : "";
+      const rawSetId = c.id.includes("-") ? c.id.split("-")[0] : "";
       return {
-        id: c.id,
-        set_id: setId,
+        id: toCatalogId(lang, c.id),
+        set_id: toCatalogId(lang, rawSetId),
         local_id: String(c.localId || ""),
         name: c.name,
         image_base: c.image || null,
+        catalog_lang: lang,
       };
     });
   } catch {

@@ -82,7 +82,7 @@ create table if not exists public.card_listings (
   stock integer not null default 1 check (stock >= 0),
   condition text not null default 'NM' check (condition in ('NM', 'LP', 'MP', 'HP', 'DMG')),
   finish text not null default 'Normal' check (finish in ('Normal', 'Holo', 'Reverse Holo', 'Full Art', '1st Edition', 'Graded')),
-  language text not null default 'EN' check (language in ('EN', 'ES', 'JP')),
+  language text not null default 'EN' check (language in ('EN', 'ES', 'JP', 'CN')),
   custom_description text not null default '',
   is_active boolean not null default true,
   is_featured boolean not null default false,
@@ -247,3 +247,20 @@ alter table public.store_settings
   add column if not exists andreani_enabled boolean not null default true,
   add column if not exists correo_argentino_enabled boolean not null default true,
   add column if not exists carrier_price_multiplier numeric(5, 2) not null default 1;
+
+-- Soporte multi-idioma de catálogo (EN, JP, CN) y publicaciones en Chino (CN)
+alter table public.tcg_series
+  add column if not exists catalog_lang text not null default 'en';
+alter table public.tcg_sets
+  add column if not exists catalog_lang text not null default 'en';
+alter table public.tcg_cards
+  add column if not exists catalog_lang text not null default 'en';
+
+create index if not exists idx_tcg_series_lang on public.tcg_series (catalog_lang, sort_order);
+create index if not exists idx_tcg_sets_lang on public.tcg_sets (catalog_lang, series_id);
+
+alter table public.card_listings
+  drop constraint if exists card_listings_language_check;
+alter table public.card_listings
+  add constraint card_listings_language_check
+  check (language in ('EN', 'ES', 'JP', 'CN'));

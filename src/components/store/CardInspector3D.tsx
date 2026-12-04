@@ -25,7 +25,7 @@ const BACK_STYLE_OPTIONS: Array<{
   label: string;
   badge: string;
 }> = [
-  { id: "international", label: "Internacional", badge: "EN / ES" },
+  { id: "international", label: "Internacional", badge: "EN / ES / CN" },
   { id: "jp_modern", label: "Japonés Moderno", badge: "JP" },
   { id: "jp_vintage", label: "Japonés Vintage", badge: "96" },
   { id: "gold_special", label: "Dorado 24K", badge: "GOLD" },

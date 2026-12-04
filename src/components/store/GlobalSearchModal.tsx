@@ -146,6 +146,16 @@ export function GlobalSearchModal({
                           <div>
                             <p className="text-sm font-semibold text-white">
                               {st.name}
+                              {st.id.startsWith("ja__") && (
+                                <span className="ml-1.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                                  JP
+                                </span>
+                              )}
+                              {st.id.startsWith("cn__") && (
+                                <span className="ml-1.5 rounded bg-crimson-500/20 px-1.5 py-0.5 text-[10px] font-bold text-crimson-300">
+                                  CN
+                                </span>
+                              )}
                             </p>
                             <p className="text-xs text-slate-400">
                               {st.series_name}

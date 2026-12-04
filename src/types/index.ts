@@ -8,7 +8,9 @@ export type CardFinish =
   | "1st Edition"
   | "Graded";
 
-export type CardLanguage = "EN" | "ES" | "JP";
+export type CardLanguage = "EN" | "ES" | "JP" | "CN";
+
+export type CatalogLanguage = "en" | "ja" | "zh-cn";
 
 export type ProductDepartment = "tcg_sealed" | "games" | "accessories";
 
@@ -17,6 +19,7 @@ export interface TcgSeries {
   name: string;
   logo_url: string | null;
   sort_order: number;
+  catalog_lang?: CatalogLanguage;
 }
 
 export interface TcgSet {
@@ -30,6 +33,7 @@ export interface TcgSet {
   official_count: number;
   total_count: number;
   active_listings_count?: number;
+  catalog_lang?: CatalogLanguage;
 }
 
 export interface TcgSeriesWithSets extends TcgSeries {
@@ -51,6 +55,7 @@ export interface TcgCard {
   types?: string[];
   illustrator?: string | null;
   variants?: Record<string, boolean>;
+  catalog_lang?: CatalogLanguage;
 }
 
 export interface CardListing {

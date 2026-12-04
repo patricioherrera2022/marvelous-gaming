@@ -58,3 +58,16 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   transfer: "Transferencia Bancaria",
   cash: "Efectivo / Retiro",
 };
+
+export const LANGUAGE_LABELS: Record<string, string> = {
+  EN: "Inglés (EN)",
+  ES: "Español (ES)",
+  JP: "Japonés (JP)",
+  CN: "Chino (CN)",
+};
+
+export const CATALOG_LANGUAGES = [
+  { id: "en" as const, code: "EN", label: "Inglés", shortLabel: "EN • Inglés" },
+  { id: "ja" as const, code: "JP", label: "Japonés", shortLabel: "JP • Japonés" },
+  { id: "zh-cn" as const, code: "CN", label: "Chino", shortLabel: "CN • Chino" },
+];

@@ -10,6 +10,7 @@ import {
   getAllSeriesWithSets,
   getCardDetail,
   getSetWithCards,
+  parseCatalogId,
   searchCardsFromApi,
 } from "@/lib/tcgdex";
 import { slugify } from "@/lib/format";
@@ -18,6 +19,7 @@ import type {
   CardFinish,
   CardLanguage,
   CardListing,
+  CatalogLanguage,
   Order,
   OrderItem,
   OrderStatus,
@@ -508,9 +510,9 @@ export async function updateStoreSettings(
 // CATALOG (SERIES, SETS, CARDS & LISTINGS)
 // ============================================================================
 
-export async function getSeriesWithSetsAndCounts(): Promise<
-  TcgSeriesWithSets[]
-> {
+export async function getSeriesWithSetsAndCounts(
+  lang: CatalogLanguage = "en"
+): Promise<TcgSeriesWithSets[]> {
   const countsMap = new Map<string, number>();
 
   if (!isSupabaseConfigured()) {
@@ -520,7 +522,7 @@ export async function getSeriesWithSetsAndCounts(): Promise<
         countsMap.set(l.set_id, (countsMap.get(l.set_id) || 0) + 1);
       }
     }
-    const series = await getAllSeriesWithSets();
+    const series = await getAllSeriesWithSets(lang);
     return series.map((s) => ({
       ...s,
       sets: s.sets.map((st) => ({
@@ -549,9 +551,16 @@ export async function getSeriesWithSetsAndCounts(): Promise<
     countsMap.set(row.set_id, (countsMap.get(row.set_id) || 0) + 1);
   }
 
-  if (dbSeries && dbSeries.length > 0 && dbSets && dbSets.length > 0) {
+  const filteredSeries = (dbSeries || []).filter(
+    (s) => parseCatalogId(String(s.id)).lang === lang
+  );
+  const filteredSets = (dbSets || []).filter(
+    (st) => parseCatalogId(String(st.id)).lang === lang
+  );
+
+  if (filteredSeries.length > 0 && filteredSets.length > 0) {
     const setsBySeries = new Map<string, TcgSet[]>();
-    for (const st of dbSets) {
+    for (const st of filteredSets) {
       const sid = st.series_id || "misc";
       const list = setsBySeries.get(sid) || [];
       list.push({
@@ -565,22 +574,24 @@ export async function getSeriesWithSetsAndCounts(): Promise<
         official_count: st.official_count || 0,
         total_count: st.total_count || 0,
         active_listings_count: countsMap.get(st.id) || 0,
+        catalog_lang: lang,
       });
       setsBySeries.set(sid, list);
     }
 
-    return dbSeries.map((s) => ({
+    return filteredSeries.map((s) => ({
       id: s.id,
       name: s.name,
       logo_url: s.logo_url,
       sort_order: s.sort_order ?? 999,
+      catalog_lang: lang,
       sets: (setsBySeries.get(s.id) || []).sort((a, b) =>
         (b.release_date || "").localeCompare(a.release_date || "")
       ),
     }));
   }
 
-  const liveSeries = await getAllSeriesWithSets();
+  const liveSeries = await getAllSeriesWithSets(lang);
   return liveSeries.map((s) => ({
     ...s,
     sets: s.sets.map((st) => ({
@@ -829,9 +840,11 @@ export async function searchAdminCards(params: {
   setId?: string;
   query?: string;
   statusFilter?: "all" | "active" | "inactive";
+  lang?: CatalogLanguage;
 }): Promise<Array<{ card: TcgCard; listings: CardListing[] }>> {
   const query = (params.query || "").trim();
   const statusFilter = params.statusFilter || "all";
+  const lang: CatalogLanguage = params.lang || "en";
 
   let allListings: CardListing[] = [];
   if (!isSupabaseConfigured()) {
@@ -876,7 +889,10 @@ export async function searchAdminCards(params: {
         .ilike("name", `%${query}%`)
         .limit(80);
       if (dbCards && dbCards.length > 0) {
-        cards = dbCards.map((c) => {
+        const langCards = dbCards.filter(
+          (c) => parseCatalogId(String(c.id)).lang === lang
+        );
+        cards = langCards.map((c) => {
           const setMeta = c.tcg_sets as {
             name?: string;
             logo_url?: string;
@@ -891,13 +907,14 @@ export async function searchAdminCards(params: {
             local_id: c.local_id,
             name: c.name,
             image_base: c.image_base,
+            catalog_lang: lang,
           };
         });
       }
     }
 
     if (cards.length === 0) {
-      cards = await searchCardsFromApi(query, 80);
+      cards = await searchCardsFromApi(query, 80, lang);
     }
   } else {
     // No setId and no query: show active/existing listings first

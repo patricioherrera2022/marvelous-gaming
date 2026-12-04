@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   clearTcgdexMemoryCache,
   getAllSeriesWithSets,
+  SUPPORTED_CATALOG_LANGS,
 } from "@/lib/tcgdex";
 import {
   createSupabaseAdminClient,
@@ -14,7 +15,12 @@ export async function POST() {
   if (unauthorized) return unauthorized;
   try {
     clearTcgdexMemoryCache();
-    const series = await getAllSeriesWithSets();
+    const seriesByLang = await Promise.all(
+      SUPPORTED_CATALOG_LANGS.map((lang) =>
+        getAllSeriesWithSets(lang).catch(() => [])
+      )
+    );
+    const series = seriesByLang.flat();
     const allSets = series.flatMap((s) => s.sets);
 
     if (isSupabaseConfigured()) {
@@ -49,8 +55,8 @@ export async function POST() {
       seriesCount: series.length,
       setsCount: allSets.length,
       message: isSupabaseConfigured()
-        ? `Sincronizadas ${series.length} series y ${allSets.length} expansiones en Supabase.`
-        : `Caché de TCGdex actualizada: ${series.length} series y ${allSets.length} expansiones listas.`,
+        ? `Sincronizadas ${series.length} series y ${allSets.length} expansiones (EN + JP + CN) en Supabase.`
+        : `Caché de TCGdex actualizada (EN + JP + CN): ${series.length} series y ${allSets.length} expansiones listas.`,
     });
   } catch (error) {
     return NextResponse.json(

@@ -11,6 +11,9 @@ export function ExpansionCard({ set }: { set: TcgSet }) {
   const [symbolError, setSymbolError] = useState(false);
 
   const activeCount = set.active_listings_count || 0;
+  const isJa = set.id.startsWith("ja__") || set.catalog_lang === "ja";
+  const isCn = set.id.startsWith("cn__") || set.catalog_lang === "zh-cn";
+  const cleanCode = set.id.replace(/^(ja__|cn__)/, "");
 
   return (
     <TiltCard maxTilt={5} className="h-full">
@@ -19,9 +22,21 @@ export function ExpansionCard({ set }: { set: TcgSet }) {
         className="group relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-obsidian-850 p-3 transition duration-300 hover:border-crimson-500/60 hover:bg-obsidian-800 hover:shadow-crimson sm:p-4"
       >
       <div className="flex items-center justify-between gap-1.5 sm:gap-2">
-        <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-slate-400 sm:px-2.5 sm:text-[11px]">
-          {set.id}
-        </span>
+        <div className="flex items-center gap-1">
+          <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-slate-400 sm:px-2.5 sm:text-[11px]">
+            {cleanCode}
+          </span>
+          {isJa && (
+            <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 ring-1 ring-amber-500/30">
+              JP
+            </span>
+          )}
+          {isCn && (
+            <span className="rounded-full bg-crimson-500/15 px-1.5 py-0.5 text-[10px] font-bold text-crimson-300 ring-1 ring-crimson-500/30">
+              CN
+            </span>
+          )}
+        </div>
 
         {activeCount > 0 ? (
           <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30 sm:px-2.5 sm:text-[11px]">

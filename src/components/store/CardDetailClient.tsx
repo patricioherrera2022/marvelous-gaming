@@ -16,6 +16,7 @@ import {
   CONDITION_LABELS,
   formatARS,
   getDiscountPercent,
+  LANGUAGE_LABELS,
 } from "@/lib/format";
 import type { CardListing, StoreSettings, TcgCard, TcgSet } from "@/types";
 
@@ -83,7 +84,14 @@ export function CardDetailClient({
           imageUrl={highResUrl}
           cardName={card.name}
           finish={selected?.finish || "Holo"}
-          language={selected?.language || "EN"}
+          language={
+            selected?.language ||
+            (card.id.startsWith("ja__")
+              ? "JP"
+              : card.id.startsWith("cn__")
+                ? "CN"
+                : "EN")
+          }
           setId={card.set_id}
           discount={discount}
         />
@@ -241,7 +249,7 @@ export function CardDetailClient({
               <div className="rounded-xl bg-obsidian-950 p-2.5 sm:p-3">
                 <span className="block text-slate-400">Idioma</span>
                 <span className="mt-0.5 block font-bold text-white">
-                  {selected.language}
+                  {LANGUAGE_LABELS[selected.language] || selected.language}
                 </span>
               </div>
             </div>

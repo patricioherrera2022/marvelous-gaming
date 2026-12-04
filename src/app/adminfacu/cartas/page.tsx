@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
   Edit3,
+  Globe,
   Loader2,
   Plus,
   Search,
@@ -12,12 +13,13 @@ import {
   X,
 } from "lucide-react";
 import { AdminShell } from "../AdminShell";
-import { formatARS } from "@/lib/format";
+import { CATALOG_LANGUAGES, formatARS } from "@/lib/format";
 import type {
   CardCondition,
   CardFinish,
   CardLanguage,
   CardListing,
+  CatalogLanguage,
   TcgCard,
   TcgSeriesWithSets,
 } from "@/types";
@@ -42,6 +44,7 @@ interface EditorState {
 }
 
 export default function AdminCardsPage() {
+  const [catalogLang, setCatalogLang] = useState<CatalogLanguage>("en");
   const [series, setSeries] = useState<TcgSeriesWithSets[]>([]);
   const [selectedSeriesId, setSelectedSeriesId] = useState("ALL");
   const [selectedSetId, setSelectedSetId] = useState("sv03.5");
@@ -57,15 +60,39 @@ export default function AdminCardsPage() {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 36;
 
-  const loadSeries = useCallback(async () => {
-    const r = await fetch("/api/catalog/series");
-    const d = await r.json();
-    setSeries(d.series || []);
-  }, []);
+  const loadSeries = useCallback(
+    async (langToLoad: CatalogLanguage = catalogLang, autoPickSet = false) => {
+      const r = await fetch(
+        `/api/catalog/series?lang=${encodeURIComponent(langToLoad)}`
+      );
+      const d = await r.json();
+      const loadedSeries: TcgSeriesWithSets[] = d.series || [];
+      setSeries(loadedSeries);
+      if (autoPickSet) {
+        setSelectedSeriesId("ALL");
+        const allSets = loadedSeries.flatMap((s) => s.sets);
+        if (langToLoad === "en" && allSets.some((st) => st.id === "sv03.5")) {
+          setSelectedSetId("sv03.5");
+        } else if (allSets[0]) {
+          setSelectedSetId(allSets[0].id);
+        } else {
+          setSelectedSetId("GLOBAL");
+        }
+      }
+    },
+    [catalogLang]
+  );
 
   useEffect(() => {
-    loadSeries();
-  }, [loadSeries]);
+    loadSeries(catalogLang, false);
+  }, [catalogLang, loadSeries]);
+
+  const handleChangeCatalogLang = (nextLang: CatalogLanguage) => {
+    if (nextLang === catalogLang) return;
+    setCatalogLang(nextLang);
+    setQuery("");
+    loadSeries(nextLang, true);
+  };
 
   const availableSets = useMemo(() => {
     if (selectedSeriesId === "ALL") {
@@ -85,6 +112,7 @@ export default function AdminCardsPage() {
     setLoading(true);
     try {
       const params = new URLSearchParams();
+      params.set("lang", catalogLang);
       if (selectedSetId && selectedSetId !== "GLOBAL") {
         params.set("setId", selectedSetId);
       }
@@ -99,7 +127,7 @@ export default function AdminCardsPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedSetId, query, statusFilter]);
+  }, [catalogLang, selectedSetId, query, statusFilter]);
 
   useEffect(() => {
     setPage(1);
@@ -145,6 +173,12 @@ export default function AdminCardsPage() {
   };
 
   const openEditor = (card: TcgCard, listing?: CardListing) => {
+    const inferredLang: CardLanguage = card.id.startsWith("ja__")
+      ? "JP"
+      : card.id.startsWith("cn__")
+        ? "CN"
+        : "EN";
+
     setEditor({
       card,
       listingId: listing?.id,
@@ -156,7 +190,7 @@ export default function AdminCardsPage() {
       stock: listing?.stock ?? 1,
       condition: listing?.condition ?? "NM",
       finish: listing?.finish ?? "Normal",
-      language: listing?.language ?? "EN",
+      language: listing?.language ?? inferredLang,
       custom_description: listing?.custom_description ?? "",
       is_active: listing?.is_active ?? true,
       is_featured: listing?.is_featured ?? false,
@@ -238,6 +272,30 @@ export default function AdminCardsPage() {
           </div>
         )}
 
+        {/* Catalog Language Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-obsidian-850 p-3.5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
+            <Globe className="h-4 w-4 text-crimson-500" />
+            <span>Idioma del catálogo TCGdex:</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {CATALOG_LANGUAGES.map((lang) => (
+              <button
+                key={lang.id}
+                type="button"
+                onClick={() => handleChangeCatalogLang(lang.id)}
+                className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                  catalogLang === lang.id
+                    ? "bg-crimson-scale text-white shadow-crimson"
+                    : "border border-white/10 bg-obsidian-950 text-slate-300 hover:border-crimson-500/50 hover:text-white"
+                }`}
+              >
+                {lang.shortLabel}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Filter Bar */}
         <div className="grid grid-cols-1 gap-3 rounded-2xl border border-white/10 bg-obsidian-850 p-4 lg:grid-cols-12">
           <div className="lg:col-span-3">
@@ -280,7 +338,8 @@ export default function AdminCardsPage() {
               </option>
               {availableSets.map((st) => (
                 <option key={st.id} value={st.id}>
-                  {st.name} ({st.id}) — {st.active_listings_count || 0} activas
+                  {st.name} ({st.id.replace(/^(ja__|cn__)/, "")}) —{" "}
+                  {st.active_listings_count || 0} activas
                 </option>
               ))}
             </select>
@@ -364,7 +423,18 @@ export default function AdminCardsPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <span className="text-[11px] font-mono text-slate-400">
-                            {card.set_id} • #{card.local_id}
+                            {card.set_id.replace(/^(ja__|cn__)/, "")} • #
+                            {card.local_id}
+                            {card.id.startsWith("ja__") && (
+                              <span className="ml-1.5 rounded bg-amber-500/20 px-1 py-0.5 text-[10px] font-bold text-amber-300">
+                                JP
+                              </span>
+                            )}
+                            {card.id.startsWith("cn__") && (
+                              <span className="ml-1.5 rounded bg-crimson-500/20 px-1 py-0.5 text-[10px] font-bold text-crimson-300">
+                                CN
+                              </span>
+                            )}
                           </span>
                           <h3 className="truncate font-display text-base font-bold text-white">
                             {card.name}
@@ -633,6 +703,7 @@ export default function AdminCardsPage() {
                     <option value="EN">Inglés (EN)</option>
                     <option value="ES">Español (ES)</option>
                     <option value="JP">Japonés (JP)</option>
+                    <option value="CN">Chino (CN)</option>
                   </select>
                 </div>
               </div>

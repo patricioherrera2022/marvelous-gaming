@@ -105,6 +105,7 @@ export function ActiveCardsClient({
           <option value="EN">Inglés (EN)</option>
           <option value="ES">Español (ES)</option>
           <option value="JP">Japonés (JP)</option>
+          <option value="CN">Chino (CN)</option>
         </select>
 
         <select
