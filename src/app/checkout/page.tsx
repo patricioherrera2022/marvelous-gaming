@@ -46,6 +46,7 @@ function CheckoutContent() {
   const searchParams = useSearchParams();
   const mpStatus = searchParams.get("status");
   const mpOrderParam = searchParams.get("order");
+  const mpTokenParam = searchParams.get("token");
 
   const { items, subtotal, clearCart } = useCart();
   const [settings, setSettings] = useState<StoreSettings | null>(null);
@@ -96,15 +97,19 @@ function CheckoutContent() {
   }, []);
 
   useEffect(() => {
-    if (!mpStatus || !mpOrderParam) return;
+    if (!mpStatus || !mpOrderParam || !mpTokenParam) return;
     setLoadingReturnOrder(true);
-    fetch(`/api/orders/lookup?order=${encodeURIComponent(mpOrderParam)}`)
+    fetch(
+      `/api/orders/lookup?order=${encodeURIComponent(
+        mpOrderParam
+      )}&token=${encodeURIComponent(mpTokenParam)}`
+    )
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.order) setReturnedOrder(data.order as Order);
       })
       .finally(() => setLoadingReturnOrder(false));
-  }, [mpStatus, mpOrderParam]);
+  }, [mpStatus, mpOrderParam, mpTokenParam]);
 
   const fetchShippingQuotes = useCallback(
     async (cpValue: string) => {

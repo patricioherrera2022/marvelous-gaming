@@ -7,8 +7,11 @@ import {
   createSupabaseAdminClient,
   isSupabaseConfigured,
 } from "@/lib/supabase";
+import { requireAdminApi } from "@/lib/require-admin";
 
 export async function POST() {
+  const unauthorized = await requireAdminApi();
+  if (unauthorized) return unauthorized;
   try {
     clearTcgdexMemoryCache();
     const series = await getAllSeriesWithSets();

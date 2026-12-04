@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { deleteCardListing, upsertCardListing } from "@/lib/repository";
+import { requireAdminApi } from "@/lib/require-admin";
 
 export async function POST(request: Request) {
+  const unauthorized = await requireAdminApi();
+  if (unauthorized) return unauthorized;
   try {
     const body = await request.json();
     const listing = await upsertCardListing(body);
@@ -15,6 +18,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const unauthorized = await requireAdminApi();
+  if (unauthorized) return unauthorized;
   try {
     const url = new URL(request.url);
     const id = url.searchParams.get("id");

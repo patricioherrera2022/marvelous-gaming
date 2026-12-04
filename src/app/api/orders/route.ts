@@ -7,6 +7,7 @@ import {
   validateCartItemsForCheckout,
 } from "@/lib/repository";
 import { calculateArgentineShippingQuotes } from "@/lib/shipping-argentina";
+import { createOrderLookupToken } from "@/lib/order-token";
 import type { PaymentMethod } from "@/types";
 
 export async function POST(request: Request) {
@@ -54,6 +55,13 @@ export async function POST(request: Request) {
     if (!Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
         { error: "El carrito está vacío." },
+        { status: 400 }
+      );
+    }
+
+    if (items.length > 50) {
+      return NextResponse.json(
+        { error: "El pedido supera el máximo de 50 ítems distintos." },
         { status: 400 }
       );
     }
@@ -198,6 +206,11 @@ export async function POST(request: Request) {
           });
         }
 
+        const lookupToken = createOrderLookupToken(order);
+        const tokenQs = lookupToken
+          ? `&token=${encodeURIComponent(lookupToken)}`
+          : "";
+
         const prefResult = await preferenceClient.create({
           body: {
             items: mpItems,
@@ -207,9 +220,9 @@ export async function POST(request: Request) {
             },
             external_reference: order.id,
             back_urls: {
-              success: `${siteUrl}/checkout?status=success&order=${order.order_number}`,
-              failure: `${siteUrl}/checkout?status=failure&order=${order.order_number}`,
-              pending: `${siteUrl}/checkout?status=pending&order=${order.order_number}`,
+              success: `${siteUrl}/checkout?status=success&order=${order.order_number}${tokenQs}`,
+              failure: `${siteUrl}/checkout?status=failure&order=${order.order_number}${tokenQs}`,
+              pending: `${siteUrl}/checkout?status=pending&order=${order.order_number}${tokenQs}`,
             },
             auto_return: siteUrl.startsWith("https://")
               ? "approved"

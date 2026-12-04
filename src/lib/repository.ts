@@ -1312,9 +1312,8 @@ export async function createOrder(input: {
   items: Array<Omit<OrderItem, "id">>;
 }): Promise<Order> {
   const now = new Date().toISOString();
-  const orderNumber = `MG-${Date.now().toString().slice(-6)}-${Math.floor(
-    10 + Math.random() * 90
-  )}`;
+  const randomSuffix = crypto.randomBytes(3).toString("hex").toUpperCase();
+  const orderNumber = `MG-${Date.now().toString().slice(-6)}-${randomSuffix}`;
 
   if (!isSupabaseConfigured()) {
     const store = readLocalStore();
@@ -1558,6 +1557,49 @@ export async function validateCartItemsForCheckout(
     quantity: number;
   }>
 ): Promise<Array<Omit<OrderItem, "id">>> {
+  const MAX_ITEMS_PER_ORDER = 50;
+  const MAX_QTY_PER_ITEM = 99;
+
+  if (!Array.isArray(requestedItems) || requestedItems.length === 0) {
+    throw new Error("El carrito está vacío.");
+  }
+  if (requestedItems.length > MAX_ITEMS_PER_ORDER) {
+    throw new Error(
+      `El pedido supera el máximo de ${MAX_ITEMS_PER_ORDER} ítems.`
+    );
+  }
+
+  const mergedRequested = new Map<
+    string,
+    { item_type: "card" | "product"; ref_id: string; quantity: number }
+  >();
+  for (const reqItem of requestedItems) {
+    if (reqItem?.item_type !== "card" && reqItem?.item_type !== "product") {
+      throw new Error("Tipo de ítem inválido.");
+    }
+    const refId =
+      typeof reqItem.ref_id === "string" ? reqItem.ref_id.trim() : "";
+    const qty = Number(reqItem.quantity);
+    if (!refId || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY_PER_ITEM) {
+      throw new Error(
+        `Cantidad inválida (debe ser un entero entre 1 y ${MAX_QTY_PER_ITEM}).`
+      );
+    }
+    const key = `${reqItem.item_type}:${refId}`;
+    const existing = mergedRequested.get(key);
+    const combinedQty = (existing?.quantity || 0) + qty;
+    if (combinedQty > MAX_QTY_PER_ITEM) {
+      throw new Error(
+        `Cantidad máxima por producto superada (máx. ${MAX_QTY_PER_ITEM}).`
+      );
+    }
+    mergedRequested.set(key, {
+      item_type: reqItem.item_type,
+      ref_id: refId,
+      quantity: combinedQty,
+    });
+  }
+
   const result: Array<Omit<OrderItem, "id">> = [];
   const allActiveCards = await getActiveListingsWithCards();
   const allProducts = await getProducts({ onlyActive: true });
@@ -1565,8 +1607,8 @@ export async function validateCartItemsForCheckout(
   const cardMap = new Map(allActiveCards.map((c) => [c.listing.id, c]));
   const prodMap = new Map(allProducts.map((p) => [p.id, p]));
 
-  for (const reqItem of requestedItems) {
-    const qty = Math.max(1, Math.floor(Number(reqItem.quantity) || 1));
+  for (const reqItem of mergedRequested.values()) {
+    const qty = reqItem.quantity;
     if (reqItem.item_type === "card") {
       const found = cardMap.get(reqItem.ref_id);
       if (!found) {

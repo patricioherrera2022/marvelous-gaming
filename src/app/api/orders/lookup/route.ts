@@ -1,19 +1,21 @@
 import { NextResponse } from "next/server";
 import { getOrderByNumber } from "@/lib/repository";
+import { verifyOrderLookupToken } from "@/lib/order-token";
 
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const orderNumber = url.searchParams.get("order") || "";
-    if (!orderNumber.trim()) {
+    const token = url.searchParams.get("token") || "";
+    if (!orderNumber.trim() || !token.trim()) {
       return NextResponse.json(
-        { error: "Número de pedido requerido" },
+        { error: "Número de pedido y token requeridos" },
         { status: 400 }
       );
     }
 
     const order = await getOrderByNumber(orderNumber);
-    if (!order) {
+    if (!order || !verifyOrderLookupToken(order, token)) {
       return NextResponse.json(
         { error: "Pedido no encontrado" },
         { status: 404 }

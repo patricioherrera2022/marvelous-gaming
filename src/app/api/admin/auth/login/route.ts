@@ -9,6 +9,11 @@ import {
   createSupabaseServerClient,
   isSupabaseConfigured,
 } from "@/lib/supabase";
+import {
+  checkLoginRateLimit,
+  clearLoginFailures,
+  recordLoginFailure,
+} from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   try {
@@ -27,6 +32,25 @@ export async function POST(request: Request) {
       );
     }
 
+    const ip =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      request.headers.get("x-real-ip") ||
+      "unknown";
+    const rateKeys = [`login:${ip}:${cleanEmail}`, `login-ip:${ip}`];
+    const limitCheck = checkLoginRateLimit(rateKeys);
+    if (!limitCheck.allowed) {
+      return NextResponse.json(
+        {
+          error:
+            "Demasiados intentos fallidos. Esperá unos minutos e intentá de nuevo.",
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limitCheck.retryAfterSec) },
+        }
+      );
+    }
+
     let authorized = isEmailAllowed(cleanEmail);
     let mode: "supabase" | "local" = "local";
 
@@ -37,7 +61,7 @@ export async function POST(request: Request) {
           const { data: adminRow } = await adminSb
             .from("admin_users")
             .select("email")
-            .ilike("email", cleanEmail)
+            .eq("email", cleanEmail)
             .maybeSingle();
           if (adminRow) authorized = true;
         } catch {
@@ -46,9 +70,10 @@ export async function POST(request: Request) {
       }
 
       if (!authorized) {
+        recordLoginFailure(rateKeys);
         return NextResponse.json(
-          { error: "Esta cuenta no tiene permisos de administrador." },
-          { status: 403 }
+          { error: "Credenciales inválidas." },
+          { status: 401 }
         );
       }
 
@@ -58,29 +83,34 @@ export async function POST(request: Request) {
         password: cleanPassword,
       });
       if (error) {
+        recordLoginFailure(rateKeys);
         return NextResponse.json(
-          { error: "Credenciales inválidas en Supabase Auth." },
+          { error: "Credenciales inválidas." },
           { status: 401 }
         );
       }
       mode = "supabase";
     } else {
       if (!authorized) {
+        recordLoginFailure(rateKeys);
         return NextResponse.json(
-          { error: "Esta cuenta no tiene permisos de administrador." },
-          { status: 403 }
+          { error: "Credenciales inválidas." },
+          { status: 401 }
         );
       }
       const expectedPassword =
-        process.env.LOCAL_ADMIN_PASSWORD || "marvelous2026";
-      if (cleanPassword !== expectedPassword) {
+        process.env.LOCAL_ADMIN_PASSWORD?.trim() ||
+        (process.env.NODE_ENV === "production" ? "" : "marvelous2026");
+      if (!expectedPassword || cleanPassword !== expectedPassword) {
+        recordLoginFailure(rateKeys);
         return NextResponse.json(
-          { error: "Contraseña incorrecta." },
+          { error: "Credenciales inválidas." },
           { status: 401 }
         );
       }
     }
 
+    clearLoginFailures(rateKeys);
     const token = await signAdminSession({ email: cleanEmail, mode });
     const response = NextResponse.json({
       ok: true,

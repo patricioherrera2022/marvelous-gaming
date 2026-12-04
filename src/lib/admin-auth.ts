@@ -22,11 +22,15 @@ export function isEmailAllowed(email: string): boolean {
   return allowed.includes(email.trim().toLowerCase());
 }
 
-function getSessionSecret(): string {
-  return (
-    process.env.ADMIN_SESSION_SECRET ||
-    "marvelous-gaming-dev-session-secret-change-me"
-  );
+function getSessionSecret(): string | null {
+  const secret = process.env.ADMIN_SESSION_SECRET?.trim();
+  if (secret && secret !== "cambia-este-secreto-por-uno-largo-y-aleatorio") {
+    return secret;
+  }
+  if (process.env.NODE_ENV === "production") {
+    return null;
+  }
+  return "marvelous-gaming-dev-only-secret";
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -70,7 +74,11 @@ export async function signAdminSession(
   const encoded = toBase64Url(
     new TextEncoder().encode(JSON.stringify(fullPayload))
   );
-  const key = await importHmacKey(getSessionSecret());
+  const secret = getSessionSecret();
+  if (!secret) {
+    throw new Error("ADMIN_SESSION_SECRET no está configurado en producción.");
+  }
+  const key = await importHmacKey(secret);
   const sigBuffer = await crypto.subtle.sign(
     "HMAC",
     key,
@@ -88,7 +96,9 @@ export async function verifyAdminSession(
   if (!encoded || !sig) return null;
 
   try {
-    const key = await importHmacKey(getSessionSecret());
+    const secret = getSessionSecret();
+    if (!secret) return null;
+    const key = await importHmacKey(secret);
     const sigBytes = fromBase64Url(sig);
     const valid = await crypto.subtle.verify(
       "HMAC",

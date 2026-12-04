@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { deleteProduct, getProducts, upsertProduct } from "@/lib/repository";
+import { requireAdminApi } from "@/lib/require-admin";
 
 export async function GET() {
+  const unauthorized = await requireAdminApi();
+  if (unauthorized) return unauthorized;
   try {
     const products = await getProducts();
     return NextResponse.json({ products });
@@ -14,6 +17,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const unauthorized = await requireAdminApi();
+  if (unauthorized) return unauthorized;
   try {
     const body = await request.json();
     const product = await upsertProduct(body);
@@ -27,6 +32,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const unauthorized = await requireAdminApi();
+  if (unauthorized) return unauthorized;
   try {
     const url = new URL(request.url);
     const id = url.searchParams.get("id");

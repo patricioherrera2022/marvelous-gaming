@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { getOrders, updateOrder } from "@/lib/repository";
+import { requireAdminApi } from "@/lib/require-admin";
 
 export async function GET() {
+  const unauthorized = await requireAdminApi();
+  if (unauthorized) return unauthorized;
   try {
     const orders = await getOrders();
     return NextResponse.json({ orders });
@@ -14,6 +17,8 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
+  const unauthorized = await requireAdminApi();
+  if (unauthorized) return unauthorized;
   try {
     const body = await request.json();
     const { id, order_status, payment_status, tracking_code } = body;

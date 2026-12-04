@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { searchAdminCards } from "@/lib/repository";
+import { requireAdminApi } from "@/lib/require-admin";
 
 export async function GET(request: Request) {
+  const unauthorized = await requireAdminApi();
+  if (unauthorized) return unauthorized;
   try {
     const url = new URL(request.url);
     const setId = url.searchParams.get("setId") || undefined;
